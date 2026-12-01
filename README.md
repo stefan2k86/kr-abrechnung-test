@@ -12,13 +12,20 @@ inkl. Unterschrift auf dem Tablet.
 ## Bedienung
 
 1. **Start** – neue Abrechnung beginnen oder Projektdatei laden.
-2. **Veranstaltung** – Meldeergebnis-PDF einlesen (Abschnitte + Zeiten) und/oder Meldeliste-CSV.
+2. **Veranstaltung** – zuerst das Meldeergebnis-PDF einlesen (legt den Wettkampf mit Abschnitten
+   und Zeiten an), dann die Meldeliste-CSV (Personen und Rollen).
    Alle Werte sind danach editierbar. Hier auch die Sätze prüfen (inkl. der 3 Läufer-Stufen)
    und die **verantwortliche Person** („Geprüft durch") eintragen.
-3. **Personen** – Meldeliste-CSV einlesen. Je Person und Abschnitt „im Einsatz" + **Rolle** wählen.
+3. **Personen** – Meldeliste-CSV einlesen. Je Person und Abschnitt „im Einsatz" + **Rolle** prüfen
+   bzw. wählen. Die Spalten werden über ihre Überschrift erkannt („Name" plus „Verein" oder
+   „Position"). Hat die Liste eine Spalte „Position" (SCH, ST, SPR, PKF, AW, SR, ZNO, ZN, ZR, WR),
+   werden die Rollen gesetzt. **Platzhalter** bekommen ihren Namen über „Namen eintragen".
+   Erneutes Einlesen ersetzt alle CSV-Personen samt Handänderungen und Unterschriften.
    Orga/Läufer über „+ Person" ergänzen (Verein/Hinweis ist mit „USV TU Dresden" vorbelegt,
    überschreibbar). Abgemeldete sind vorab abgehakt. Hier auch den **Sachbearbeiter Meldeverfahren** wählen.
 4. **Prüfen** – Beträge je Person mit Aufschlüsselung, Gesamtsumme, Warnungen.
+   Darunter der **Bargeldbedarf**: benötigte Scheine (höchstens 50 €) und Münzen,
+   je Person gestückelt und addiert.
 5. **Auszahlung** – je Person mit dem Finger/Stift auf dem Tablet unterschreiben.
 6. **Export** – Auszahlungsliste als PDF herunterladen; Projektdatei speichern.
    Vor dem Erzeugen des PDF zeichnet die verantwortliche Person die Prüfung digital
@@ -42,6 +49,9 @@ Betrag je Abschnitt (Rolle mit Grundsatz **G** / Maximalsatz **M**), Dauer *d* =
 | 121–180 min | 1 × M |
 | 181–260 min | 2 × G |
 | > 260 min | 3 × G |
+
+Fehlen Beginn oder Ende eines Abschnitts, ist der zeitabhängige Betrag **0 €**
+(Pauschalen und der Sachbearbeiter-Zuschlag bleiben).
 
 - Läufer: **3 Stufen** (die Stufe wählst du je Person nach der Einsatz-Liste des Läufers).
   Je Abschnitt = ein Einsatz: ≤ 120 min → Grundsatz, > 120 min → Maximalsatz der Stufe,

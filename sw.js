@@ -1,5 +1,5 @@
 // Service Worker: App-Shell + Bibliotheken offline verfügbar halten.
-const CACHE = 'kr-abrechnung-v13';
+const CACHE = 'kr-abrechnung-v14';
 const ASSETS = [
   './',
   './index.html',

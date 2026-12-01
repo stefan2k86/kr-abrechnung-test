@@ -118,11 +118,61 @@ export function fmtEuro(n) {
   return (Number(n) || 0).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 }
 
+// ---- Stückelung (Bargeldbedarf) -------------------------------------------
+// Scheine und Münzen in Cent, höchstens 50 €. Gerechnet wird in ganzen Cent,
+// damit keine Rundungsfehler entstehen.
+const STUECKE_CENT = [5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
+
+// Ein Betrag in möglichst wenige Scheine/Münzen: [{ cent, anzahl }], nur benötigte.
+export function stueckeln(betrag) {
+  let rest = Math.max(0, Math.round((Number(betrag) || 0) * 100));
+  const out = [];
+  for (const cent of STUECKE_CENT) {
+    const anzahl = Math.floor(rest / cent);
+    if (anzahl) out.push({ cent, anzahl });
+    rest %= cent;
+  }
+  return out;
+}
+
+export function stueckLabel(cent) {
+  return cent >= 100 ? `${cent / 100} €` : `${cent} Cent`;
+}
+
+// Fehlt bei einem Einsatz die Rolle oder (außer bei Pauschalen) die Abschnittszeit?
+function betragUnvollstaendig(person, project) {
+  if (person.keinAnspruch) return false;
+  return aktiveEinsaetze(person, project).some(({ e, ab }) =>
+    !e.rolleKey || (dauerMin(ab) <= 0 && !(Number(project.saetze[e.rolleKey]?.pauschale) > 0)));
+}
+
+// Bargeld für die ganze Auszahlungsliste. Jede Person wird einzeln gestückelt
+// (jede muss passend ausgezahlt werden), danach werden die Stücke addiert.
+export function bargeldbedarf(project) {
+  const personen = abzurechnendePersonen(project)
+    .map(person => ({ person, betrag: personBetrag(person, project) }))
+    .filter(x => x.betrag > 0)
+    .map(x => ({ ...x, stuecke: stueckeln(x.betrag) }));
+  const anzahlJeStueck = new Map();
+  for (const { stuecke } of personen)
+    for (const { cent, anzahl } of stuecke)
+      anzahlJeStueck.set(cent, (anzahlJeStueck.get(cent) || 0) + anzahl);
+  const gesamt = STUECKE_CENT
+    .filter(cent => anzahlJeStueck.has(cent))
+    .map(cent => ({ cent, anzahl: anzahlJeStueck.get(cent) }));
+  return {
+    personen,
+    gesamt,
+    summe: gesamt.reduce((s, x) => s + x.cent * x.anzahl, 0) / 100,
+    unvollstaendig: project.personen.some(p => betragUnvollstaendig(p, project)),
+  };
+}
+
 // ---- Validierung ----------------------------------------------------------
 export function warnungen(project) {
   const out = [];
   for (const a of project.abschnitte) {
-    if (!a.beginn || !a.ende) out.push({ level: 'err', text: `Abschnitt ${a.nr}: Beginn/Ende fehlt – Beträge dieses Abschnitts sind 0.` });
+    if (!a.beginn || !a.ende) out.push({ level: 'err', text: `Abschnitt ${a.nr}: Beginn/Ende fehlt – zeitabhängige Beträge dieses Abschnitts sind 0 €.` });
     else if (dauerMin(a) <= 0) out.push({ level: 'err', text: `Abschnitt ${a.nr}: Ende liegt vor Beginn (${a.beginn}–${a.ende}).` });
     if (!a.datum) out.push({ level: 'warn', text: `Abschnitt ${a.nr}: kein Datum – zählt nicht zu den "Tagen".` });
   }
@@ -163,6 +213,7 @@ export function warnungen(project) {
   }
   // Leere Werte, die erst im PDF auffallen würden
   for (const p of abzurechnendePersonen(project)) {
+    if (p.nameOffen) out.push({ level: 'err', text: `${personName(p)}: Name fehlt noch – im Tab „Personen" eintragen.` });
     if (personBetrag(p, project) > 0) continue;
     out.push({ level: 'err', text: `${personName(p)}: Betrag 0,00 € – Rolle oder Abschnittszeiten fehlen.` });
   }

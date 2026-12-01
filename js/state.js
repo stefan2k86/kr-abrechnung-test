@@ -148,7 +148,25 @@ export function abschnittLoeschen(id) {
 }
 
 // ---- Import: Meldeliste (CSV) --------------------------------
-// parsed = { veranstaltung?, abschnitte:[{nr}], personen:[{nachname,vorname,zusatz,verein,status,abschnittNummern:[...]}] }
+// Baut aus einer eingelesenen Zeile die Person im Projekt (ohne den Zustand zu ändern).
+export function personAusImport(src, abschnittIdFuer) {
+  return {
+    id: uid('p'),
+    quelle: 'csv',
+    nachname: src.nachname, vorname: src.vorname, zusatz: src.zusatz || '',
+    verein: src.verein || '', status: src.status || '',
+    platzhalter: !!src.platzhalter, nameOffen: !!src.platzhalter,
+    keinAnspruch: false, ausgezahlt: false, unterschrift: null,
+    einsaetze: src.abschnittNummern.map(nr => ({
+      abschnittId: abschnittIdFuer(nr),
+      rolleKey: src.rollen?.[nr] || null,
+      imEinsatz: src.status === 'Bestätigt',
+    })),
+  };
+}
+
+// parsed = { veranstaltung?, abschnitte:[{nr}], personen:[{nachname,vorname,zusatz,verein,status,platzhalter,
+//            abschnittNummern:[...], rollen:{nr: rolleKey}}] }
 export function applyMeldeliste(parsed) {
   update(p => {
     if (parsed.veranstaltung) {
@@ -161,21 +179,8 @@ export function applyMeldeliste(parsed) {
     // vorhandene CSV-Personen entfernen, manuelle behalten
     p.personen = p.personen.filter(pe => pe.quelle !== 'csv');
 
-    for (const src of parsed.personen) {
-      const pe = {
-        id: uid('p'),
-        quelle: 'csv',
-        nachname: src.nachname, vorname: src.vorname, zusatz: src.zusatz || '',
-        verein: src.verein || '', status: src.status || '',
-        keinAnspruch: false, ausgezahlt: false, unterschrift: null,
-        einsaetze: [],
-      };
-      for (const nr of src.abschnittNummern) {
-        const ab = ensureAbschnitt(p, nr);
-        pe.einsaetze.push({ abschnittId: ab.id, rolleKey: null, imEinsatz: src.status === 'Bestätigt' });
-      }
-      p.personen.push(pe);
-    }
+    for (const src of parsed.personen)
+      p.personen.push(personAusImport(src, (nr) => ensureAbschnitt(p, nr).id));
     if (!p.personen.some(pe => pe.id === p.sachbearbeiterPersonId)) p.sachbearbeiterPersonId = null;
   });
 }
@@ -220,6 +225,20 @@ export function personLoeschen(id) {
   update(p => {
     p.personen = p.personen.filter(x => x.id !== id);
     if (p.sachbearbeiterPersonId === id) p.sachbearbeiterPersonId = null;
+  });
+}
+
+// Platzhalter aus der Liste mit dem echten Namen versehen.
+export function benennePerson(person, { nachname, vorname, verein }) {
+  person.nachname = (nachname || '').trim();
+  person.vorname = (vorname || '').trim();
+  person.verein = (verein || '').trim();
+  person.nameOffen = false;
+}
+export function platzhalterBenennen(id, felder) {
+  update(p => {
+    const pe = p.personen.find(x => x.id === id);
+    if (pe) benennePerson(pe, felder);
   });
 }
 

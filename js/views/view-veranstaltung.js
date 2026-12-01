@@ -1,7 +1,7 @@
 import { el, fileButton, confirmDialog, toast } from '../dom.js';
 import * as store from '../state.js';
 import { parseMeldeergebnisFile } from '../import-meldeergebnis.js';
-import { parseMeldelisteFile } from '../import-csv.js';
+import { parseMeldelisteFile, importZusammenfassung } from '../import-csv.js';
 import { ROLLEN, GRUPPEN, betragJeAbschnitt, defaultSaetze, faktorText } from '../rates.js';
 import { dauerMin, fmtEuro } from '../calc.js';
 
@@ -12,7 +12,9 @@ export function viewVeranstaltung(host) {
   const status = el('div', { class: 'hint' });
   host.append(el('div', { class: 'panel stack' },
     el('h2', {}, 'Veranstaltung & Abschnitte'),
-    el('p', { class: 'hint' }, 'Meldeergebnis-PDF und/oder Meldeliste-CSV einlesen. Alle Werte danach frei änderbar.'),
+    el('p', { class: 'hint' },
+      'Zuerst das Meldeergebnis-PDF einlesen (Wettkampf mit Abschnitten und Zeiten), ' +
+      'dann die Meldeliste-CSV (Personen und Rollen). Alle Werte danach frei änderbar.'),
     el('div', { class: 'row' },
       fileButton('Meldeergebnis-PDF einlesen', 'application/pdf,.pdf', importPdf),
       fileButton('Meldeliste-CSV einlesen', '.csv,text/csv', importCsv, { secondary: true }),
@@ -36,7 +38,8 @@ export function viewVeranstaltung(host) {
     try {
       const parsed = await parseMeldelisteFile(file);
       store.applyMeldeliste(parsed);
-      toast(`${parsed.personen.length} Personen, ${parsed.abschnitte.length} Abschnitt(e) aus der Meldeliste übernommen.`);
+      const { text, pruefen } = importZusammenfassung(parsed);
+      if (pruefen) alert(text); else toast(text, { ms: 6000 });
     } catch (e) { toast('CSV-Fehler: ' + e.message, { error: true }); }
   }
 

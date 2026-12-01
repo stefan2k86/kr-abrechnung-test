@@ -1,6 +1,6 @@
-import { el, fileButton, confirmDialog, openModal } from '../dom.js';
+import { el, fileButton, confirmDialog, openModal, toast } from '../dom.js';
 import * as store from '../state.js';
-import { parseMeldelisteFile } from '../import-csv.js';
+import { parseMeldelisteFile, importZusammenfassung } from '../import-csv.js';
 import { ROLLEN, GRUPPEN } from '../rates.js';
 import { personName, sortPersonen, fmtEuro } from '../calc.js';
 
@@ -16,6 +16,8 @@ export function viewPersonen(host) {
         try {
           const parsed = await parseMeldelisteFile(file);
           store.applyMeldeliste(parsed);
+          const { text, pruefen } = importZusammenfassung(parsed);
+          if (pruefen) alert(text); else toast(text, { ms: 6000 });
         } catch (e) { alert('Fehler beim Einlesen: ' + e.message); }
       }),
       el('button', { class: 'secondary', onclick: personModal }, '+ Person (Orga / Läufer)'),
@@ -105,8 +107,13 @@ export function viewPersonen(host) {
     const tr = el('tr', {});
     const nmeldung = pe.status === 'Abgemeldet' ? el('span', { class: 'badge warn' }, 'abgemeldet') : null;
     tr.append(el('td', {},
-      el('div', {}, el('strong', {}, personName(pe)), ' ', nmeldung),
+      el('div', {}, el('strong', {}, personName(pe)), ' ', nmeldung,
+        pe.nameOffen ? el('span', { class: 'badge warn' }, 'Name fehlt') : null),
       el('div', { class: 'hint' }, pe.verein || (pe.quelle === 'manuell' ? 'manuell erfasst' : '')),
+      pe.platzhalter
+        ? el('button', { class: pe.nameOffen ? 'secondary' : 'ghost', onclick: () => nameModal(pe) },
+            pe.nameOffen ? 'Namen eintragen' : 'Name ändern')
+        : null,
       el('label', { style: 'display:flex;gap:.4rem;align-items:center;margin-top:.3rem;font-size:.82rem' },
         el('input', {
           type: 'checkbox', checked: !!pe.keinAnspruch, style: 'width:auto;min-height:auto',
@@ -166,6 +173,33 @@ export function viewPersonen(host) {
     }
     if (pe.keinAnspruch) tr.classList.add('off');
     return tr;
+  }
+
+  // Platzhalter aus der Planungsliste: echten Namen nachtragen.
+  function nameModal(pe) {
+    openModal((box, close) => {
+      const f = pe.nameOffen
+        ? { nachname: '', vorname: '', verein: pe.verein || '' }
+        : { nachname: pe.nachname, vorname: pe.vorname, verein: pe.verein };
+      const field = (key, label) => el('div', { class: 'grow' },
+        el('label', {}, label),
+        el('input', { type: 'text', value: f[key] || '', oninput: (e) => f[key] = e.target.value }));
+      box.append(
+        el('h3', {}, `Name für ${personName(pe)}`),
+        el('div', { class: 'row' }, field('nachname', 'Nachname'), field('vorname', 'Vorname')),
+        el('div', { class: 'row' }, field('verein', 'Verein')),
+        el('p', { class: 'hint' }, 'Rollen und Abschnitte bleiben erhalten.'),
+        el('div', { class: 'modal-actions' },
+          el('button', { class: 'secondary', onclick: close }, 'Abbrechen'),
+          el('button', {
+            onclick: () => {
+              if (!f.nachname.trim()) { alert('Bitte mindestens den Nachnamen angeben.'); return; }
+              store.platzhalterBenennen(pe.id, f); close();
+            },
+          }, 'Übernehmen'),
+        ),
+      );
+    });
   }
 
   function personModal() {

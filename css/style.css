@@ -140,6 +140,8 @@ tr.warn td{background:var(--warn-bg)!important}
 td select,td input{min-height:38px;padding:.35rem .45rem}
 .matrix td{min-width:11rem}
 .matrix .cell-inaktiv{color:var(--muted)}
+summary{cursor:pointer;min-height:44px;display:list-item;align-content:center;font-weight:500;color:var(--green-dark)}
+summary:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 
 /* ---- Badges / Meldungen ---- */
 .badge{display:inline-block;padding:.12rem .55rem;border-radius:999px;font-size:.76rem;font-weight:500;background:#e2e2e2;color:var(--muted)}

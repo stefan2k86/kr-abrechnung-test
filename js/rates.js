@@ -87,6 +87,7 @@ export function istLaeuferRolle(key) {
 }
 
 // Kernregel: Betrag EINES Abschnitts für eine dauer- und satzabhängige Rolle.
+//   d <= 0    -> 0 (Zeiten fehlen oder sind falsch – nichts schätzen)
 //   d <= 120  -> 1x Grundsatz
 //   121..180  -> 1x Maximalsatz
 //   181..260  -> 2x Grundsatz
@@ -98,6 +99,7 @@ export function betragJeAbschnitt(dauerMin, satz, { keinDoppelsatz = false } = {
   const g = Number(satz?.grund) || 0;
   const m = Number(satz?.max) || 0;
   const d = Number(dauerMin) || 0;
+  if (d <= 0) return 0;
   if (d <= 120) return g;
   if (keinDoppelsatz || d <= 180) return m;
   if (d <= 260) return 2 * g;

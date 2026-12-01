@@ -16,6 +16,8 @@
 import { betragJeAbschnitt, defaultSaetze, kuerzelFor } from './js/rates.js';
 import { parseMeldelisteText, splitName } from './js/import-csv.js';
 import { personBetrag, personTage, dauerMin, istAbzurechnen, personAufstellung } from './js/calc.js';
+import * as calc from './js/calc.js';
+import * as state from './js/state.js'; // nur reine Funktionen nutzen – sonst überschreibt der Test den Autosave
 
 const out = document.getElementById('out');
 let pass = 0, fail = 0;
@@ -165,6 +167,156 @@ const person = { einsaetze: [
 ] };
 ok('Betrag = 39 € (2×12 + 15)',  personBetrag(person, project) === 39, personBetrag(person, project));
 ok('Tage = 2',  personTage(person, project) === 2, personTage(person, project));
+
+// ---- Ohne Abschnittszeiten kein zeitabhängiger Betrag ----
+group('Fehlende Abschnittszeiten → 0 €');
+ok('d=0 → 0 € (kein Grundsatz)', betragJeAbschnitt(0, kr) === 0, betragJeAbschnitt(0, kr));
+ok('d=0, Läufer → 0 €', betragJeAbschnitt(0, l2, kd) === 0, betragJeAbschnitt(0, l2, kd));
+ok('d=0, Pauschale bleibt 20 €', betragJeAbschnitt(0, ilSatz) === 20, betragJeAbschnitt(0, ilSatz));
+const ohneZeit = {
+  saetze: defaultSaetze(), sachbearbeiterPersonId: null, veranstaltung: {}, pruefer: {},
+  abschnitte: [{ id: 'o1', nr: 1, datum: '2026-05-01', beginn: '', ende: '' }],
+  personen: [{ id: 'oz', nachname: 'Test', vorname: 'T', einsaetze: [{ abschnittId: 'o1', rolleKey: 'zeitnehmer', imEinsatz: true }] }],
+};
+ok('Zeitnehmer ohne Zeiten = 0 €', personBetrag(ohneZeit.personen[0], ohneZeit) === 0, personBetrag(ohneZeit.personen[0], ohneZeit));
+const ozTexte = calc.warnungen(ohneZeit).map(w => w.text);
+ok('Warnung nennt die zeitabhängigen Beträge', ozTexte.some(t => t.includes('zeitabhängige Beträge dieses Abschnitts sind 0 €')), ozTexte);
+ok('Person mit 0 € wird als Fehler gemeldet', ozTexte.some(t => t.includes('Test, T: Betrag 0,00 €')), ozTexte);
+
+// ---- Stückelung ----
+group('Stückelung eines Betrags');
+function pruefe(name, fn) { try { fn(); } catch (e) { ok(name, false, String(e)); } }
+const kurz = (stuecke) => stuecke.map(s => `${s.anzahl}x${s.cent}`).join(' ');
+pruefe('stueckeln', () => {
+  ok('36 € = 20 + 10 + 5 + 1', kurz(calc.stueckeln(36)) === '1x2000 1x1000 1x500 1x100', calc.stueckeln(36));
+  ok('45 € = 2×20 + 5', kurz(calc.stueckeln(45)) === '2x2000 1x500', calc.stueckeln(45));
+  ok('90 € = 50 + 2×20', kurz(calc.stueckeln(90)) === '1x5000 2x2000', calc.stueckeln(90));
+  ok('keine Scheine über 50 € (200 € = 4×50)', kurz(calc.stueckeln(200)) === '4x5000', calc.stueckeln(200));
+  ok('Cent-Betrag 12,35 €', kurz(calc.stueckeln(12.35)) === '1x1000 1x200 1x20 1x10 1x5', calc.stueckeln(12.35));
+  ok('Rundungsfalle 0,29 €', kurz(calc.stueckeln(0.29)) === '1x20 1x5 2x2', calc.stueckeln(0.29));
+  ok('0 € → keine Stücke', calc.stueckeln(0).length === 0, calc.stueckeln(0));
+});
+pruefe('stueckLabel', () => {
+  ok('Bezeichnung 5000 → "50 €"', calc.stueckLabel(5000) === '50 €', calc.stueckLabel(5000));
+  ok('Bezeichnung 50 → "50 Cent"', calc.stueckLabel(50) === '50 Cent', calc.stueckLabel(50));
+});
+
+group('Bargeldbedarf (je Person gestückelt, dann addiert)');
+// Drei Personen mit 36 €, 45 € und 12 € → 93 €
+const bargeld = {
+  saetze: { ...defaultSaetze(), a: { pauschale: 36 }, b: { pauschale: 45 }, c: { pauschale: 12 } },
+  sachbearbeiterPersonId: null,
+  abschnitte: [{ id: 'g1', nr: 1, beginn: '09:00', ende: '11:00' }],
+  personen: [
+    { id: '1', nachname: 'A', vorname: 'A', einsaetze: [{ abschnittId: 'g1', rolleKey: 'a', imEinsatz: true }] },
+    { id: '2', nachname: 'B', vorname: 'B', einsaetze: [{ abschnittId: 'g1', rolleKey: 'b', imEinsatz: true }] },
+    { id: '3', nachname: 'C', vorname: 'C', einsaetze: [{ abschnittId: 'g1', rolleKey: 'c', imEinsatz: true }], unterschrift: { pngDataUrl: 'x' } },
+    { id: '4', nachname: 'D', vorname: 'D', keinAnspruch: true, einsaetze: [{ abschnittId: 'g1', rolleKey: null, imEinsatz: true }] },
+    { id: '5', nachname: 'E', vorname: 'E', einsaetze: [{ abschnittId: 'g1', rolleKey: null, imEinsatz: false }] },
+  ],
+};
+pruefe('bargeldbedarf', () => {
+  const bb = calc.bargeldbedarf(bargeld);
+  ok('Summe = 93 € (inkl. bereits Unterschriebene)', bb.summe === 93, bb.summe);
+  ok('3 Personen (ohne „kein Anspruch" / nicht im Einsatz)', bb.personen.length === 3, bb.personen.length);
+  ok('gesamt: 3×20, 2×10, 2×5, 1×2, 1×1', kurz(bb.gesamt) === '3x2000 2x1000 2x500 1x200 1x100', kurz(bb.gesamt));
+  ok('vollständig → kein Hinweis', bb.unvollstaendig === false, bb.unvollstaendig);
+  // 2 × 36 € darf nicht als 72 € gestückelt werden (50+20+2)
+  const zwei = calc.bargeldbedarf({ ...bargeld, personen: [bargeld.personen[0], { ...bargeld.personen[0], id: '1b' }] });
+  ok('je Person gestückelt: 2 × 36 € ohne 50er', kurz(zwei.gesamt) === '2x2000 2x1000 2x500 2x100', kurz(zwei.gesamt));
+});
+pruefe('bargeldbedarf unvollständig', () => {
+  const ohneRolle = calc.bargeldbedarf({ ...bargeld, personen: [...bargeld.personen,
+    { id: '6', nachname: 'F', vorname: 'F', einsaetze: [{ abschnittId: 'g1', rolleKey: null, imEinsatz: true }] }] });
+  ok('fehlende Rolle → unvollständig', ohneRolle.unvollstaendig === true, ohneRolle.unvollstaendig);
+  const oz = calc.bargeldbedarf(ohneZeit);
+  ok('fehlende Zeiten → unvollständig, 0 €', oz.unvollstaendig === true && oz.summe === 0 && oz.personen.length === 0, oz);
+  const pausch = calc.bargeldbedarf({ ...bargeld, abschnitte: [{ id: 'g1', nr: 1, beginn: '', ende: '' }] });
+  ok('Pauschalen ohne Zeiten sind vollständig', pausch.unvollstaendig === false && pausch.summe === 93, pausch);
+});
+
+// ---- Meldeliste: Spalten über Überschriften, Rollen aus der Position ----
+// Alle Namen hier sind erfunden.
+group('CSV-Parser: Planungsliste mit Spalte „Position"');
+const planCsv = [
+  'Geplante Kampfrichter der Veranstaltung 5. Testpokal "Robbe";',
+  'Position;Name;Verein;Lizenz;Wunsch;',
+  'Abschnitt 1   ;',
+  'SCH;Muster, Max;SV Beispiel e.V.;SCH FW;---;',
+  'ST;Probe, Pia;USV TU Dresden e.V.;WKR ST ;---;',
+  'SPR;Test, Tom;;--;SPR;',
+  'PKF;Demo, Dana;USV TU Dresden e.V.;WKR;PKF;',
+  'AW;Wert, Willi;SV Beispiel e.V.;WKR;---;',
+  'SR;Bahn, Bea;SV Beispiel e.V.;SCH;SR;',
+  'ZNO;Uhr, Udo;SV Beispiel e.V.;WKR ;---;',
+  'ZN 1;Zeit, Zoe;SV Beispiel e.V.;WKR ;---;',
+  'ZN 8;X (Platzhalter), 04;;WKR ;ZN;',
+  'ZR;Linie, Lea;SV Beispiel e.V.;WKR ;ZR;',
+  'WR 7;Neu, Nina (P);USV TU Dresden e.V.;WKR(A) ;WR;',
+  'Abschnitt 2   ;',
+  'WR 1;Muster, Max;SV Beispiel e.V.;SCH FW;---;',
+  'ZN 3;X (Platzhalter), 03;;WKR ;ZN;',
+  '',
+].join('\r\n');
+pruefe('Planungsliste', () => {
+  const r = parseMeldelisteText(planCsv);
+  const wer = (n) => r.personen.find(p => p.nachname === n);
+  ok('Name der Veranstaltung ohne Vorspann', r.veranstaltung.name === '5. Testpokal "Robbe"', r.veranstaltung.name);
+  ok('2 Abschnitte', r.abschnitte.map(a => a.nr).join() === '1,2', r.abschnitte);
+  ok('12 Personen', r.personen.length === 12, r.personen.map(p => p.nachname));
+  const soll = { Muster: 'schiedsrichter', Probe: 'starter', Test: 'sprecher', Demo: 'protokoll', Wert: 'auswerter',
+    Bahn: 'schwimmrichter', Uhr: 'zeitnehmer_obmann', Zeit: 'zeitnehmer', Linie: 'zielrichter', Neu: 'wenderichter' };
+  for (const [n, rolle] of Object.entries(soll))
+    ok(`${n} → ${rolle}`, wer(n)?.rollen[1] === rolle, wer(n)?.rollen);
+  ok('Rolle darf je Abschnitt wechseln', wer('Muster').rollen[2] === 'wenderichter', wer('Muster').rollen);
+  ok('ohne Status-Spalte gilt „Bestätigt"', r.personen.every(p => p.status === 'Bestätigt'), r.personen.map(p => p.status));
+  ok('Praktikant: Zusatz P, kein Platzhalter', wer('Neu').zusatz === 'P' && !wer('Neu').platzhalter, wer('Neu'));
+  const ph = r.personen.filter(p => p.platzhalter);
+  ok('Platzhalter erkannt und benannt', ph.map(p => `${p.nachname}|${p.vorname}`).sort().join() === 'Platzhalter 03|,Platzhalter 04|', ph);
+  ok('keine unbekannten Positionen', r.unbekanntePositionen.length === 0, r.unbekanntePositionen);
+});
+
+group('CSV-Parser: Abweichungen');
+pruefe('vertauschte und zusätzliche Spalten', () => {
+  const r = parseMeldelisteText('Geplante Kampfrichter der Veranstaltung X;\nVerein;Neu;Name;Position\nAbschnitt 1;\nSV A;egal;Muster, Max;ZN 2\n');
+  const p0 = r.personen[0];
+  ok('Spalten über Überschriften gefunden', p0.nachname === 'Muster' && p0.verein === 'SV A' && p0.rollen[1] === 'zeitnehmer', p0);
+});
+pruefe('unbekannte Position', () => {
+  const r = parseMeldelisteText('Position;Name;Verein\nAbschnitt 1;\nXYZ 2;Muster, Max;SV A\nXYZ 3;Probe, Pia;SV A\n');
+  ok('Person übernommen, Rolle leer', r.personen.length === 2 && !r.personen[0].rollen[1], r.personen);
+  ok('Position einmal gemeldet', r.unbekanntePositionen.join() === 'XYZ', r.unbekanntePositionen);
+});
+pruefe('doppelte Einteilung', () => {
+  const r = parseMeldelisteText('Position;Name;Verein\nAbschnitt 1;\nZN 1;Muster, Max;SV A\nWR 1;Muster, Max;SV A\n');
+  ok('erste Rolle bleibt', r.personen[0].rollen[1] === 'zeitnehmer', r.personen[0].rollen);
+  ok('zweite wird gemeldet', r.doppelt.length === 1 && /Muster.*Abschnitt 1.*WR 1/.test(r.doppelt[0]), r.doppelt);
+});
+function wirft(text) { try { parseMeldelisteText(text); return ''; } catch (e) { return e.message; } }
+ok('Datei ohne Kopfzeile → Fehler', /nicht erkannt/.test(wirft('irgendwas;anderes\n1;2\n')), wirft('irgendwas;anderes\n1;2\n'));
+ok('umbenannte Spalte „Name" → Fehler', /nicht erkannt/.test(wirft('Position;Person;Verein\nAbschnitt 1;\nZN;Muster, Max;A\n')), null);
+ok('keine Abschnitts-Zeilen → Fehler', /nicht erkannt/.test(wirft('Position;Name;Verein\nZN;Muster, Max;A\n')), null);
+
+group('Übernahme in das Projekt');
+pruefe('personAusImport', () => {
+  const r = parseMeldelisteText(planCsv);
+  const muster = state.personAusImport(r.personen.find(p => p.nachname === 'Muster'), (nr) => 'ab' + nr);
+  ok('Rollen je Abschnitt gesetzt, im Einsatz',
+    JSON.stringify(muster.einsaetze) === JSON.stringify([
+      { abschnittId: 'ab1', rolleKey: 'schiedsrichter', imEinsatz: true },
+      { abschnittId: 'ab2', rolleKey: 'wenderichter', imEinsatz: true }]), muster.einsaetze);
+  const phSrc = r.personen.find(p => p.nachname === 'Platzhalter 03');
+  const ph = state.personAusImport(phSrc, (nr) => 'ab' + nr);
+  ok('Platzhalter: Name offen', ph.platzhalter === true && ph.nameOffen === true, ph);
+  const projekt = { saetze: defaultSaetze(), veranstaltung: {}, pruefer: {}, personen: [ph],
+    abschnitte: [{ id: 'ab2', nr: 2, datum: '2026-05-01', beginn: '09:00', ende: '11:00' }] };
+  const offen = calc.warnungen(projekt).filter(w => /Name fehlt/.test(w.text));
+  ok('offener Platzhalter = Fehler', offen.length === 1 && offen[0].level === 'err', offen);
+  ok('Platzhalter zählt im Bargeldbedarf', calc.bargeldbedarf(projekt).summe === 12, calc.bargeldbedarf(projekt).summe);
+  state.benennePerson(ph, { nachname: ' Echt ', vorname: 'Erik', verein: 'SV A' });
+  ok('benannt: Name übernommen', ph.nachname === 'Echt' && ph.vorname === 'Erik' && ph.verein === 'SV A' && ph.nameOffen === false, ph);
+  ok('benannt: Fehler verschwindet', !calc.warnungen(projekt).some(w => /Name fehlt/.test(w.text)), null);
+});
 
 // ---- splitName ----
 group('Namens-Zerlegung');
