@@ -123,6 +123,7 @@ js/                    Anwendungscode (ES-Module)
   rates.js             Rollen + Default-Sätze + Kernregel betragJeAbschnitt()
   calc.js              Beträge, Tage, Validierung
   state.js             Projektmodell, Autosave, Datei-I/O, Import-Anwendung
+  speicher.js          Speichername je Instanz (Haupt-/Test-App getrennt, Regel auch in sw.js)
   import-csv.js         Parser Meldeliste
   import-meldeergebnis.js  Parser Meldeergebnis-PDF (pdf.js)
   pdf-export.js         Auszahlungsliste-PDF (pdf-lib)

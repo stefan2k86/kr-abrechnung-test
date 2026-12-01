@@ -318,6 +318,36 @@ pruefe('personAusImport', () => {
   ok('benannt: Fehler verschwindet', !calc.warnungen(projekt).some(w => /Name fehlt/.test(w.text)), null);
 });
 
+// ---- Speicher: Test- und Haupt-App getrennt ----
+group('Speichername je Instanz');
+try {
+  const { appKennung } = await import('./js/speicher.js');
+  const soll = {
+    '/kr-abrechnung/': 'kr-abrechnung',
+    '/kr-abrechnung/index.html': 'kr-abrechnung',
+    '/': 'kr-abrechnung',
+    '': 'kr-abrechnung',
+    '/kr-abrechnung-test/': 'kr-abrechnung-test',
+    '/kr-abrechnung-test/index.html': 'kr-abrechnung-test',
+    '/kr-abrechnung-test': 'kr-abrechnung-test',
+  };
+  for (const [pfad, name] of Object.entries(soll))
+    ok(`"${pfad}" → ${name}`, appKennung(pfad) === name, appKennung(pfad));
+} catch (e) { ok('appKennung', false, String(e)); }
+
+group('Warnung bei doppelten Namen');
+const dp = (id, nachname, vorname, extra = {}) => ({ id, nachname, vorname,
+  einsaetze: [{ abschnittId: 'd1', rolleKey: 'zeitnehmer', imEinsatz: true }], ...extra });
+const doppelt = (personen) => calc.warnungen({ saetze: defaultSaetze(), veranstaltung: {}, pruefer: {}, personen,
+  abschnitte: [{ id: 'd1', nr: 1, datum: '2026-05-01', beginn: '09:00', ende: '11:00' }] })
+  .filter(w => /steht .*auf der Liste/.test(w.text));
+const gleich = doppelt([dp('1', 'Muster', 'Max'), dp('2', 'muster ', ' MAX', { zusatz: 'P' }), dp('3', 'Probe', 'Pia')]);
+ok('gleicher Name (Schreibweise/Zusatz egal) → eine Warnung', gleich.length === 1 && gleich[0].level === 'warn' && /^muster, max steht 2-mal/i.test(gleich[0].text), gleich);
+ok('gleicher Nachname, anderer Vorname → keine', doppelt([dp('1', 'Muster', 'Max'), dp('2', 'Muster', 'Mia')]).length === 0, null);
+ok('zweiter Eintrag abgehakt → keine', doppelt([dp('1', 'Muster', 'Max'),
+  dp('2', 'Muster', 'Max', { einsaetze: [{ abschnittId: 'd1', rolleKey: 'zeitnehmer', imEinsatz: false }] })]).length === 0, null);
+ok('„kein Anspruch" zählt nicht', doppelt([dp('1', 'Muster', 'Max'), dp('2', 'Muster', 'Max', { keinAnspruch: true })]).length === 0, null);
+
 // ---- splitName ----
 group('Namens-Zerlegung');
 ok('"Böhmert, Jan (P-SCH)"', JSON.stringify(splitName('Böhmert, Jan (P-SCH)')) === JSON.stringify({ nachname: 'Böhmert', vorname: 'Jan', zusatz: 'P-SCH' }), splitName('Böhmert, Jan (P-SCH)'));

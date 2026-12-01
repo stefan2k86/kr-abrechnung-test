@@ -1,8 +1,9 @@
 // Archiv vergangener Abrechnungen: eigene localStorage-Liste, analog zum
 // Autosave-Muster in state.js (siehe ladeAutosave()/verwerfeAutosave()).
 import { uid } from './state.js';
+import { KENNUNG } from './speicher.js';
 
-const LS_KEY = 'kr-abrechnung:archiv:v1';
+const LS_KEY = `${KENNUNG}:archiv:v1`;
 
 function ladeListe() {
   try {

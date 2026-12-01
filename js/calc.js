@@ -211,6 +211,21 @@ export function warnungen(project) {
     if (p.quelle === 'csv' && p.status === 'Abgemeldet' && aktiv.length)
       out.push({ level: 'warn', text: `${personName(p)}: in der Meldeliste abgemeldet, hier aber als "im Einsatz" markiert.` });
   }
+  // Derselbe Name mehrfach auf der Liste (z. B. Platzhalter mit bereits gemeldeter Person benannt)
+  // Schreibweise, Leerzeichen und Zusatz wie „(P)" spielen dabei keine Rolle.
+  const sauber = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const jeName = new Map();
+  for (const p of abzurechnendePersonen(project)) {
+    const name = { nachname: sauber(p.nachname), vorname: sauber(p.vorname) };
+    const schluessel = `${name.nachname}|${name.vorname}`.toLowerCase();
+    if (!jeName.has(schluessel)) jeName.set(schluessel, { name, anzahl: 0 });
+    jeName.get(schluessel).anzahl++;
+  }
+  for (const { name, anzahl } of jeName.values()) {
+    if (anzahl < 2) continue;
+    out.push({ level: 'warn', text: `${personName(name)} steht ${anzahl}-mal auf der Liste. ` +
+      'Bei derselben Person: Einsätze in einem Eintrag zusammenführen und den anderen abhaken.' });
+  }
   // Leere Werte, die erst im PDF auffallen würden
   for (const p of abzurechnendePersonen(project)) {
     if (p.nameOffen) out.push({ level: 'err', text: `${personName(p)}: Name fehlt noch – im Tab „Personen" eintragen.` });

@@ -1,8 +1,9 @@
 // Zentraler Zustand: Projektmodell, Mutationen, Autosave, Import-Anwendung, Datei-I/O.
 import { defaultSaetze } from './rates.js';
+import { KENNUNG } from './speicher.js';
 
 export const SCHEMA_VERSION = 1;
-const LS_KEY = 'kr-abrechnung:autosave:v1';
+const LS_KEY = `${KENNUNG}:autosave:v1`;
 
 let project = null;
 const listeners = new Set();

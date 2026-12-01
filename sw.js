@@ -1,5 +1,8 @@
 // Service Worker: App-Shell + Bibliotheken offline verfügbar halten.
-const CACHE = 'kr-abrechnung-v14';
+// Haupt- und Test-App teilen sich die Web-Adresse: eigener Cache-Name je Pfad
+// (gleiche Regel wie in js/speicher.js).
+const KENNUNG = /\/kr-abrechnung-test(\/|$)/.test(self.location.pathname) ? 'kr-abrechnung-test' : 'kr-abrechnung';
+const CACHE = `${KENNUNG}-v15`;
 const ASSETS = [
   './',
   './index.html',
@@ -15,6 +18,7 @@ const ASSETS = [
   './assets/apple-touch-icon.png',
   './js/app.js',
   './js/dom.js',
+  './js/speicher.js',
   './js/state.js',
   './js/archiv.js',
   './js/rates.js',
@@ -41,7 +45,10 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    // Nur eigene alte Stände löschen, nie die der anderen Instanz.
+    caches.keys().then((keys) => Promise.all(keys
+      .filter((k) => k.startsWith(`${KENNUNG}-v`) && k !== CACHE)
+      .map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -49,13 +56,11 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
+  // Nur im eigenen Cache suchen, damit keine fremden oder alten Stände ausgeliefert werden.
   e.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok && new URL(req.url).origin === location.origin) {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(req, copy));
-      }
+    caches.open(CACHE).then((c) => c.match(req).then((hit) => hit || fetch(req).then((res) => {
+      if (res.ok && new URL(req.url).origin === location.origin) c.put(req, res.clone());
       return res;
-    }).catch(() => caches.match('./index.html')))
+    }).catch(() => c.match('./index.html'))))
   );
 });
